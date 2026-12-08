@@ -20,12 +20,13 @@ import {
   checkImportReady,
   ddinterPairKey,
   importDDInterRows,
-  parseDDInterCsv,
+  parseInteractionFile,
   resetDDInterData,
   type DDInterRow,
   type ImportProgress,
   type ImportResult,
 } from "@/services/import.service";
+import { downloadInteractionTemplate } from "@/lib/xlsx-template";
 import type { InteractionSeverity } from "@/types";
 import { useLanguage } from "@/lib/i18n";
 
@@ -111,14 +112,21 @@ export function ImportInteractionsPage() {
   };
 
   const handleFiles = async (fileList: FileList | File[]) => {
-    const selected = Array.from(fileList).filter((file) =>
-      file.name.toLowerCase().endsWith(".csv")
-    );
+    const selected = Array.from(fileList).filter((file) => {
+      const name = file.name.toLowerCase();
+      return (
+        name.endsWith(".csv") ||
+        name.endsWith(".xlsx") ||
+        name.endsWith(".xls")
+      );
+    });
 
     if (selected.length === 0) {
       add({
         title: tr("File tidak valid"),
-        description: tr("Pilih file CSV dari dataset DDInter."),
+        description: tr(
+          "Pilih file Excel (.xlsx/.xls) atau CSV interaksi obat."
+        ),
         variant: "destructive",
       });
       return;
@@ -136,7 +144,7 @@ export function ImportInteractionsPage() {
 
     for (const file of selected) {
       try {
-        const parsed = await parseDDInterCsv(file);
+        const parsed = await parseInteractionFile(file);
         totalRows += parsed.total;
         duplicates += parsed.duplicates;
         parsed.errors.forEach((error) =>
@@ -251,7 +259,7 @@ export function ImportInteractionsPage() {
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = "error-import-ddinter.txt";
+    anchor.download = "error-import-interaksi.txt";
     anchor.click();
     URL.revokeObjectURL(url);
   };
@@ -266,10 +274,18 @@ export function ImportInteractionsPage() {
       <PageHeader
         title={tr("Import Interaksi")}
         description={tr(
-          "Unggah dataset DDInter 2.0 (CSV) untuk mengisi data interaksi obat.",
+          "Unggah file Excel/CSV interaksi obat atau dataset DDInter 2.0 (CSV).",
         )}
         icon={Upload}
       >
+        <Button
+          variant="outline"
+          onClick={downloadInteractionTemplate}
+          className="w-full sm:w-auto"
+        >
+          <Download className="mr-1.5 h-4 w-4" />
+          {tr("Unduh Template Excel")}
+        </Button>
         <Button
           variant="outline"
           onClick={() => setResetOpen(true)}
@@ -301,18 +317,18 @@ export function ImportInteractionsPage() {
         >
           <FileSpreadsheet size={40} className="text-primary" />
           <h2 className="mt-3 text-base font-semibold text-main-text">
-            {tr("Tarik file CSV ke sini")}
+            {tr("Tarik file Excel/CSV ke sini")}
           </h2>
-          <p className="mt-1 max-w-md text-sm text-secondary-text">
+          <p className="mt-1 max-w-xl text-sm text-secondary-text">
             {tr(
-              "Format kolom: DDInterID_A, Drug_A, DDInterID_B, Drug_B, Level. Bisa pilih beberapa file sekaligus.",
+              "Format kolom: No, Obat A, Obat B / Makanan, Jenis Interaksi, Tingkat Keparahan, Mekanisme, Dampak Klinis, Tatalaksana / Saran, Referensi. Dataset DDInter (CSV) juga tetap didukung.",
             )}
           </p>
 
           <input
             ref={inputRef}
             type="file"
-            accept=".csv,text/csv"
+            accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
             multiple
             className="hidden"
             onChange={(event) => {
@@ -327,7 +343,7 @@ export function ImportInteractionsPage() {
             disabled={parsing || importing}
           >
             <Upload className="mr-1.5 h-4 w-4" />
-            {parsing ? tr("Membaca file...") : tr("Pilih File CSV")}
+            {parsing ? tr("Membaca file...") : tr("Pilih File Excel/CSV")}
           </Button>
         </div>
 
@@ -395,11 +411,12 @@ export function ImportInteractionsPage() {
               {tr("Geser tabel ke samping untuk melihat semua kolom.")}
             </p>
             <div className="overflow-x-auto rounded-lg border border-border">
-              <table className="w-full min-w-[480px] text-left text-sm sm:min-w-[560px]">
+              <table className="w-full min-w-[640px] text-left text-sm sm:min-w-[760px]">
               <thead>
                 <tr className="border-b border-border bg-muted/50 text-xs uppercase tracking-wider text-secondary-text">
                   <th className="px-3 py-2 font-semibold">{tr("Obat A")}</th>
-                  <th className="px-3 py-2 font-semibold">{tr("Obat B")}</th>
+                  <th className="px-3 py-2 font-semibold">{tr("Obat B / Makanan")}</th>
+                  <th className="px-3 py-2 font-semibold">{tr("Jenis Interaksi")}</th>
                   <th className="px-3 py-2 font-semibold">{tr("Level")}</th>
                 </tr>
               </thead>
@@ -408,6 +425,9 @@ export function ImportInteractionsPage() {
                   <tr key={ddinterPairKey(row.medicationA, row.medicationB)}>
                     <td className="px-3 py-2 text-main-text">{row.medicationA}</td>
                     <td className="px-3 py-2 text-main-text">{row.medicationB}</td>
+                    <td className="px-3 py-2 text-secondary-text">
+                      {row.interactionType || "-"}
+                    </td>
                     <td className="px-3 py-2">
                       <Badge variant={severityVariant[row.severity]}>
                         {tr(severityLabel[row.severity])}

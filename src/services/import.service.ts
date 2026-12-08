@@ -1,25 +1,30 @@
-import Papa from "papaparse";
-
 import { supabase } from "@/lib/supabase";
 import type { Database } from "@/lib/database.types";
 import type { InteractionSeverity } from "@/types";
 
 type Insert = Database["public"]["Tables"]["interactions"]["Insert"];
 
-const REQUIRED_HEADERS = [
-  "DDInterID_A",
-  "Drug_A",
-  "DDInterID_B",
-  "Drug_B",
-  "Level",
-];
-
 const BATCH_SIZE = 500;
 
 const severityMap: Record<string, InteractionSeverity> = {
   major: "berat",
+  mayor: "berat",
+  severe: "berat",
+  high: "berat",
+  tinggi: "berat",
+  berat: "berat",
   moderate: "sedang",
+  moderat: "sedang",
+  medium: "sedang",
+  menengah: "sedang",
+  sedang: "sedang",
   minor: "ringan",
+  mild: "ringan",
+  low: "ringan",
+  rendah: "ringan",
+  ringan: "ringan",
+  unknown: "tidak diketahui",
+  "tidak diketahui": "tidak diketahui",
 };
 
 const recommendationBySeverity: Record<InteractionSeverity, string> = {
@@ -33,16 +38,42 @@ const recommendationBySeverity: Record<InteractionSeverity, string> = {
     "Informasi tingkat keparahan belum tersedia. Konsultasikan dengan dokter atau apoteker.",
 };
 
-export type DDInterRow = {
+const HEADER_ALIASES = {
+  medicationA: ["obata", "obat1", "druga"],
+  medicationB: ["obatbmakanan", "obatb", "obat2", "drugb"],
+  interactionType: ["jenisinteraksi", "jenis", "tipeinteraksi", "interactiontype"],
+  severity: ["tingkatkeparahan", "keparahan", "severity", "level"],
+  mechanism: ["mekanisme", "mechanism"],
+  clinicalEffect: ["dampakklinis", "dampak", "clinicaleffect", "clinicalimpact"],
+  recommendation: [
+    "tatalaksanasaran",
+    "tatalaksana",
+    "saran",
+    "management",
+    "recommendation",
+  ],
+  reference: ["referensi", "reference", "sumber", "source"],
+  idA: ["ddinterida", "iddruga", "drugida"],
+  idB: ["ddinteridb", "iddrugb", "drugidb"],
+};
+
+export type InteractionImportRow = {
   medicationA: string;
   medicationB: string;
   severity: InteractionSeverity;
   originalSeverity: string;
-  ddinterId: string;
+  ddinterId: string | null;
+  interactionType?: string;
+  mechanism?: string;
+  clinicalEffect?: string;
+  recommendation?: string;
+  reference?: string;
 };
 
+export type DDInterRow = InteractionImportRow;
+
 export type ParseResult = {
-  rows: DDInterRow[];
+  rows: InteractionImportRow[];
   total: number;
   duplicates: number;
   errors: string[];
@@ -67,6 +98,23 @@ function normalizeHeader(header: string): string {
   return header.replace(/^\ufeff/, "").trim();
 }
 
+function normalizeKey(header: string): string {
+  return normalizeHeader(header).toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+function readCell(
+  row: Record<string, unknown>,
+  aliases: string[]
+): string {
+  for (const [key, value] of Object.entries(row)) {
+    if (!aliases.includes(normalizeKey(key))) continue;
+    if (value === null || value === undefined) return "";
+    return String(value).trim();
+  }
+
+  return "";
+}
+
 export function ddinterPairKey(a: string, b: string): string {
   const left = a.toLowerCase();
   const right = b.toLowerCase();
@@ -74,95 +122,157 @@ export function ddinterPairKey(a: string, b: string): string {
 }
 
 function toSeverity(level: string): InteractionSeverity {
-  return severityMap[level.toLowerCase()] ?? "tidak diketahui";
+  return severityMap[level.trim().toLowerCase()] ?? "tidak diketahui";
 }
 
-export function parseDDInterCsv(file: File): Promise<ParseResult> {
-  return new Promise((resolve, reject) => {
-    Papa.parse<Record<string, string>>(file, {
-      header: true,
-      skipEmptyLines: "greedy",
-      transformHeader: normalizeHeader,
-      complete: (result) => {
-        const fields = (result.meta.fields ?? []).map(normalizeHeader);
-        const missing = REQUIRED_HEADERS.filter((h) => !fields.includes(h));
+function hasHeader(keys: string[], aliases: string[]): boolean {
+  return aliases.some((alias) => keys.includes(alias));
+}
 
-        if (missing.length > 0) {
-          reject(
-            new Error(
-              `Header CSV tidak sesuai. Kolom yang hilang: ${missing.join(", ")}`
-            )
-          );
-          return;
-        }
+export async function parseInteractionFile(file: File): Promise<ParseResult> {
+  const { parseSpreadsheetFile } = await import("@/lib/parse-spreadsheet");
 
-        const rows: DDInterRow[] = [];
-        const errors: string[] = [];
-        const seen = new Set<string>();
-        let duplicates = 0;
+  let data: Record<string, unknown>[];
 
-        result.data.forEach((raw, index) => {
-          const line = index + 2;
-          const drugA = (raw.Drug_A ?? "").trim();
-          const drugB = (raw.Drug_B ?? "").trim();
-          const idA = (raw.DDInterID_A ?? "").trim();
-          const idB = (raw.DDInterID_B ?? "").trim();
-          const level = (raw.Level ?? "").trim();
+  try {
+    data = await parseSpreadsheetFile<Record<string, unknown>>(file);
+  } catch (error) {
+    throw new Error(
+      `Gagal membaca file: ${
+        error instanceof Error ? error.message : "format tidak dikenali"
+      }`
+    );
+  }
 
-          if (!drugA || !drugB) {
-            errors.push(`Baris ${line}: nama obat kosong, dilewati.`);
-            return;
-          }
+  if (data.length === 0) {
+    throw new Error(
+      'File tidak memiliki baris data. Isi sheet "Data" terlebih dahulu.'
+    );
+  }
 
-          if (drugA.toLowerCase() === drugB.toLowerCase()) {
-            errors.push(`Baris ${line}: obat A dan B sama, dilewati.`);
-            return;
-          }
+  const keys = Object.keys(data[0] ?? {}).map(normalizeKey);
+  const hasMedicationA = hasHeader(keys, HEADER_ALIASES.medicationA);
+  const hasMedicationB = hasHeader(keys, HEADER_ALIASES.medicationB);
 
-          const key = ddinterPairKey(drugA, drugB);
+  if (!hasMedicationA || !hasMedicationB) {
+    throw new Error(
+      'Header file tidak sesuai. Kolom wajib: "Obat A" dan "Obat B / Makanan" (atau format DDInter: Drug_A dan Drug_B).'
+    );
+  }
 
-          if (seen.has(key)) {
-            duplicates += 1;
-            return;
-          }
+  const isLegacyFormat = !hasHeader(keys, ["obata", "obat1"]);
 
-          seen.add(key);
+  const rows: InteractionImportRow[] = [];
+  const errors: string[] = [];
+  const seen = new Set<string>();
+  let duplicates = 0;
 
-          rows.push({
-            medicationA: drugA,
-            medicationB: drugB,
-            severity: toSeverity(level),
-            originalSeverity: level || "Unknown",
-            ddinterId: idA && idB ? `${idA}-${idB}` : `${drugA}-${drugB}`,
-          });
-        });
+  data.forEach((raw, index) => {
+    const line = index + 2;
+    const isEmpty = Object.values(raw).every(
+      (value) => String(value ?? "").trim() === ""
+    );
 
-        if (result.errors.length > 0) {
-          result.errors.slice(0, 20).forEach((err) => {
-            errors.push(`Baris ${err.row ?? "?"}: ${err.message}`);
-          });
-        }
+    if (isEmpty) return;
 
-        resolve({
-          rows,
-          total: result.data.length,
-          duplicates,
-          errors,
-        });
-      },
-      error: (error) => reject(error),
-    });
+    const medicationA = readCell(raw, HEADER_ALIASES.medicationA);
+    const medicationB = readCell(raw, HEADER_ALIASES.medicationB);
+    const rawSeverity = readCell(raw, HEADER_ALIASES.severity);
+
+    if (!medicationA || !medicationB) {
+      errors.push(
+        `Baris ${line}: kolom Obat A atau Obat B / Makanan kosong, dilewati.`
+      );
+      return;
+    }
+
+    if (medicationA.toLowerCase() === medicationB.toLowerCase()) {
+      errors.push(`Baris ${line}: obat A dan B sama, dilewati.`);
+      return;
+    }
+
+    const key = ddinterPairKey(medicationA, medicationB);
+
+    if (seen.has(key)) {
+      duplicates += 1;
+      return;
+    }
+
+    seen.add(key);
+
+    const idA = readCell(raw, HEADER_ALIASES.idA);
+    const idB = readCell(raw, HEADER_ALIASES.idB);
+
+    const row: InteractionImportRow = {
+      medicationA,
+      medicationB,
+      severity: toSeverity(rawSeverity),
+      originalSeverity: rawSeverity || "Unknown",
+      ddinterId: isLegacyFormat
+        ? idA && idB
+          ? `${idA}-${idB}`
+          : `${medicationA}-${medicationB}`
+        : null,
+    };
+
+    if (!isLegacyFormat) {
+      row.interactionType = readCell(raw, HEADER_ALIASES.interactionType);
+      row.mechanism = readCell(raw, HEADER_ALIASES.mechanism);
+      row.clinicalEffect = readCell(raw, HEADER_ALIASES.clinicalEffect);
+      row.recommendation = readCell(raw, HEADER_ALIASES.recommendation);
+      row.reference = readCell(raw, HEADER_ALIASES.reference);
+    }
+
+    rows.push(row);
   });
+
+  return {
+    rows,
+    total: data.length,
+    duplicates,
+    errors,
+  };
 }
 
-function toInsert(row: DDInterRow): Insert {
+function buildDescription(row: InteractionImportRow): string {
+  const sections: string[] = [];
+
+  if (row.interactionType) {
+    sections.push(`Jenis interaksi: ${row.interactionType}`);
+  }
+
+  if (row.mechanism) {
+    sections.push(`Mekanisme: ${row.mechanism}`);
+  }
+
+  if (row.clinicalEffect) {
+    sections.push(`Dampak klinis: ${row.clinicalEffect}`);
+  }
+
+  if (sections.length > 0) {
+    return sections.join("\n");
+  }
+
+  if (row.ddinterId) {
+    return `[DDInter 2.0] Interaksi antara ${row.medicationA} dan ${row.medicationB} (level: ${row.originalSeverity}).`;
+  }
+
+  return `Interaksi antara ${row.medicationA} dan ${row.medicationB}.`;
+}
+
+function toInsert(row: InteractionImportRow): Insert {
+  const isDataset = Boolean(row.ddinterId);
+  const reference = row.reference?.trim();
+
   return {
     medication_a: row.medicationA,
     medication_b: row.medicationB,
     severity: row.severity,
-    description: `[DDInter 2.0] Interaksi antara ${row.medicationA} dan ${row.medicationB} (level: ${row.originalSeverity}).`,
-    recommendation: `[DDInter 2.0] ${recommendationBySeverity[row.severity]}`,
-    source: "DDInter 2.0",
+    description: buildDescription(row),
+    recommendation: isDataset
+      ? `[DDInter 2.0] ${recommendationBySeverity[row.severity]}`
+      : row.recommendation?.trim() || recommendationBySeverity[row.severity],
+    source: reference || (isDataset ? "DDInter 2.0" : "Import Excel"),
     ddinter_id: row.ddinterId,
     original_severity: row.originalSeverity,
   };
@@ -189,7 +299,7 @@ export async function checkImportReady(): Promise<{
 }
 
 export async function importDDInterRows(
-  rows: DDInterRow[],
+  rows: InteractionImportRow[],
   onProgress?: (progress: ImportProgress) => void
 ): Promise<ImportResult> {
   let inserted = 0;

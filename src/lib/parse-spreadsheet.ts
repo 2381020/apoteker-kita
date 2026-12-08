@@ -32,7 +32,7 @@ export async function parseSpreadsheetFile<T>(file: File): Promise<T[]> {
   const parsed = Papa.parse<T>(text, {
     header: true,
     skipEmptyLines: true,
-    transformHeader: (header) => header.trim(),
+    transformHeader: (header) => header.replace(/^\ufeff/, "").trim(),
   });
 
   return parsed.data;

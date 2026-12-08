@@ -30,6 +30,30 @@ const MEDICATION_EXAMPLE = [
   "Tidak",
 ];
 
+const INTERACTION_HEADERS = [
+  "No",
+  "Obat A",
+  "Obat B / Makanan",
+  "Jenis Interaksi",
+  "Tingkat Keparahan",
+  "Mekanisme",
+  "Dampak Klinis",
+  "Tatalaksana / Saran",
+  "Referensi",
+];
+
+const INTERACTION_EXAMPLE = [
+  1,
+  "Warfarin",
+  "Asam Asetilsalisilat",
+  "Farmakodinamik",
+  "Berat",
+  "Keduanya memengaruhi hemostasis: warfarin menurunkan sintesis faktor pembekuan, sedangkan asam asetilsalisilat menghambat agregasi trombosit.",
+  "Risiko perdarahan meningkat secara bermakna, termasuk perdarahan gastrointestinal dan intrakranial.",
+  "Hindari kombinasi bila tidak ada indikasi jelas. Jika harus digunakan bersama, pantau INR dan tanda perdarahan secara ketat.",
+  "Stockley's Drug Interactions, 2023",
+];
+
 const PHARMACY_HEADERS = [
   "Nama",
   "Alamat",
@@ -73,6 +97,39 @@ function buildWorkbook(sheets: SheetSpec[]): XLSX.WorkBook {
   }
 
   return workbook;
+}
+
+export function downloadInteractionTemplate() {
+  const guideline: (string | number)[][] = [
+    ["PETUNJUK PENGISIAN TEMPLATE INTERAKSI OBAT"],
+    [],
+    ["1.", "Isi data pada sheet \"Data\". Jangan mengubah nama kolom pada baris pertama."],
+    ["2.", "Satu baris mewakili satu pasangan interaksi. Jangan memasukkan pasangan yang sama dua kali (A + B dan B + A dianggap sama)."],
+    ["3.", "Kolom No hanya nomor urut dan tidak wajib diisi."],
+    ["4.", "Kolom Obat B / Makanan dapat berisi nama obat atau nama makanan."],
+    ["5.", "Kolom Tingkat Keparahan: isi \"Ringan\", \"Sedang\", \"Berat\", atau \"Tidak diketahui\"."],
+    ["6.", "Kolom Referensi: tulis sumber data, misalnya nama buku, jurnal, atau situs resmi."],
+    ["7.", "Baris contoh di bawah hanya ilustrasi. Jangan menyalin baris contoh ke sheet Data."],
+    [],
+    ["CONTOH PENGISIAN"],
+    INTERACTION_HEADERS,
+    INTERACTION_EXAMPLE,
+  ];
+
+  const workbook = buildWorkbook([
+    {
+      name: "Petunjuk",
+      rows: guideline,
+      widths: [5, 70, 18, 18, 20, 40, 40, 44, 32],
+    },
+    {
+      name: "Data",
+      rows: [INTERACTION_HEADERS],
+      widths: [6, 22, 24, 20, 18, 44, 44, 48, 34],
+    },
+  ]);
+
+  XLSX.writeFile(workbook, "template-interaksi-obat.xlsx");
 }
 
 export function downloadMedicationTemplate() {

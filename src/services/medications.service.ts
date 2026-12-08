@@ -7,6 +7,8 @@ type Insert = Database["public"]["Tables"]["medications"]["Insert"];
 export type MedicationInput = {
   name: string;
   genericName: string;
+  activeIngredient?: string;
+  drugClass?: string;
   brand: string;
   category: string;
   description: string;
@@ -24,6 +26,8 @@ const toMedication = (row: Row): Medication => ({
   id: row.id,
   name: row.name,
   genericName: row.generic_name,
+  activeIngredient: row.active_ingredient,
+  drugClass: row.drug_class,
   brand: row.brand,
   category: row.category,
   description: row.description,
@@ -41,6 +45,8 @@ const toMedication = (row: Row): Medication => ({
 const toInsert = (input: MedicationInput): Insert => ({
   name: input.name,
   generic_name: input.genericName,
+  active_ingredient: input.activeIngredient ?? "",
+  drug_class: input.drugClass ?? "",
   brand: input.brand,
   category: input.category,
   description: input.description,
@@ -58,6 +64,8 @@ export type Medication = {
   id: string;
   name: string;
   genericName: string;
+  activeIngredient?: string;
+  drugClass?: string;
   brand: string;
   category: string;
   description: string;

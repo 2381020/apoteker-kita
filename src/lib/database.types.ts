@@ -92,6 +92,8 @@ export type Database = {
           id: string;
           name: string;
           generic_name: string;
+          active_ingredient: string;
+          drug_class: string;
           brand: string;
           category: string;
           description: string;
@@ -110,6 +112,8 @@ export type Database = {
           id?: string;
           name: string;
           generic_name?: string;
+          active_ingredient?: string;
+          drug_class?: string;
           brand?: string;
           category?: string;
           description?: string;
@@ -128,6 +132,8 @@ export type Database = {
           id?: string;
           name?: string;
           generic_name?: string;
+          active_ingredient?: string;
+          drug_class?: string;
           brand?: string;
           category?: string;
           description?: string;
@@ -143,6 +149,226 @@ export type Database = {
           updated_at?: string;
         };
         Relationships: [];
+      };
+      medication_references: {
+        Row: {
+          id: string;
+          source_name: string;
+          source_url: string | null;
+          publication_year: number | null;
+          reviewed_at: string | null;
+          reviewed_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          source_name: string;
+          source_url?: string | null;
+          publication_year?: number | null;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          source_name?: string;
+          source_url?: string | null;
+          publication_year?: number | null;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      medication_forms: {
+        Row: {
+          id: string;
+          medication_id: string;
+          dosage_form: string;
+          route: string;
+          concentration_value: number | null;
+          concentration_unit: string | null;
+          concentration_volume: number | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          medication_id: string;
+          dosage_form: string;
+          route?: string;
+          concentration_value?: number | null;
+          concentration_unit?: string | null;
+          concentration_volume?: number | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          medication_id?: string;
+          dosage_form?: string;
+          route?: string;
+          concentration_value?: number | null;
+          concentration_unit?: string | null;
+          concentration_volume?: number | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "medication_forms_medication_id_fkey";
+            columns: ["medication_id"];
+            isOneToOne: false;
+            referencedRelation: "medications";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      medication_indications: {
+        Row: {
+          id: string;
+          medication_id: string;
+          indication_name: string;
+          description: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          medication_id: string;
+          indication_name: string;
+          description?: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          medication_id?: string;
+          indication_name?: string;
+          description?: string;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "medication_indications_medication_id_fkey";
+            columns: ["medication_id"];
+            isOneToOne: false;
+            referencedRelation: "medications";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      medication_dosages: {
+        Row: {
+          id: string;
+          medication_id: string;
+          indication_id: string | null;
+          age_min: number | null;
+          age_max: number | null;
+          age_unit: string | null;
+          dose_value: number;
+          dose_unit: string;
+          frequency: number;
+          max_single_dose: number | null;
+          max_daily_dose: number | null;
+          special_instructions: string;
+          verification_status: Database["public"]["Enums"]["dosage_verification_status"];
+          reference_id: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          medication_id: string;
+          indication_id?: string | null;
+          age_min?: number | null;
+          age_max?: number | null;
+          age_unit?: string | null;
+          dose_value: number;
+          dose_unit: string;
+          frequency: number;
+          max_single_dose?: number | null;
+          max_daily_dose?: number | null;
+          special_instructions?: string;
+          verification_status?: Database["public"]["Enums"]["dosage_verification_status"];
+          reference_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          medication_id?: string;
+          indication_id?: string | null;
+          age_min?: number | null;
+          age_max?: number | null;
+          age_unit?: string | null;
+          dose_value?: number;
+          dose_unit?: string;
+          frequency?: number;
+          max_single_dose?: number | null;
+          max_daily_dose?: number | null;
+          special_instructions?: string;
+          verification_status?: Database["public"]["Enums"]["dosage_verification_status"];
+          reference_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "medication_dosages_medication_id_fkey";
+            columns: ["medication_id"];
+            isOneToOne: false;
+            referencedRelation: "medications";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "medication_dosages_indication_id_fkey";
+            columns: ["indication_id"];
+            isOneToOne: false;
+            referencedRelation: "medication_indications";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "medication_dosages_reference_id_fkey";
+            columns: ["reference_id"];
+            isOneToOne: false;
+            referencedRelation: "medication_references";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      medication_warnings: {
+        Row: {
+          id: string;
+          medication_id: string;
+          warning_type: string;
+          description: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          medication_id: string;
+          warning_type?: string;
+          description: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          medication_id?: string;
+          warning_type?: string;
+          description?: string;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "medication_warnings_medication_id_fkey";
+            columns: ["medication_id"];
+            isOneToOne: false;
+            referencedRelation: "medications";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       interactions: {
         Row: {
@@ -397,6 +623,10 @@ export type Database = {
     };
     Enums: {
       app_role: "patient" | "admin";
+      dosage_verification_status:
+        | "terverifikasi"
+        | "perlu_tinjauan"
+        | "referensi_tidak_tersedia";
       interaction_severity: "ringan" | "sedang" | "berat" | "tidak diketahui";
       consumption_status: "ditempuh" | "lewat" | "dilewati";
     };

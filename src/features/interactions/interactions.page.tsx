@@ -143,7 +143,7 @@ function InteractionItem({
           {tr("Deskripsi interaksi")}
         </p>
 
-        <p className="mt-2 text-sm leading-6 text-[#607575]">
+        <p className="mt-2 whitespace-pre-line text-sm leading-6 text-[#607575]">
           {interaction.description}
         </p>
       </div>
@@ -153,7 +153,7 @@ function InteractionItem({
           {tr("Rekomendasi")}
         </p>
 
-        <p className="mt-2 text-sm leading-6 text-[#607575]">
+        <p className="mt-2 whitespace-pre-line text-sm leading-6 text-[#607575]">
           {interaction.recommendation}
         </p>
       </div>

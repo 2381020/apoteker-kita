@@ -43,6 +43,8 @@ export interface Medication {
   id: string;
   name: string;
   genericName: string;
+  activeIngredient?: string;
+  drugClass?: string;
   brand: string;
   category: string;
   description: string;
